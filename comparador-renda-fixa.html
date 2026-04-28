@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comparador de Renda Fixa</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0d0f18;--surface:#161924;--surface2:#1e2231;--surface3:#252a3a;
+    --border:#2a3048;--border2:#353d58;
+    --accent:#5b7af5;--accent-soft:rgba(91,122,245,.12);
+    --green:#10b981;--green-soft:rgba(16,185,129,.12);
+    --yellow:#f59e0b;--red:#ef4444;--purple:#a78bfa;
+    --text:#e2e8f0;--text2:#94a3b8;--text3:#4f617a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
+
+  header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 28px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+  .logo{font-size:1rem;font-weight:800;letter-spacing:-.3px;}
+  .logo span{color:var(--accent);}
+  .hdr-status{display:flex;align-items:center;gap:7px;font-size:.72rem;color:var(--text2);
+    background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:5px 12px;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0;}
+  .dot.ok{background:var(--green);box-shadow:0 0 5px var(--green);}
+  .dot.warn{background:var(--yellow);}
+  .dot.err{background:var(--red);}
+
+  .page{max-width:1160px;margin:0 auto;padding:28px 20px 72px;}
+
+  /* ── Curves card ── */
+  .curves-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:20px 22px;margin-bottom:22px;}
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:8px;}
+  .card-head h2{font-size:.75rem;font-weight:700;color:var(--text2);
+    text-transform:uppercase;letter-spacing:.5px;}
+  .curve-badge{font-size:.65rem;font-weight:700;padding:3px 9px;border-radius:20px;
+    background:rgba(167,139,250,.15);color:var(--purple);border:1px solid rgba(167,139,250,.3);}
+
+  .upload-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  @media(max-width:720px){.upload-grid{grid-template-columns:1fr;}}
+
+  .upload-card{background:var(--surface2);border:2px dashed var(--border);border-radius:12px;
+    padding:16px;display:flex;flex-direction:column;gap:8px;transition:border-color .15s;}
+  .upload-card.loaded{border-style:solid;border-color:var(--green);}
+  .upload-card.error{border-style:solid;border-color:var(--red);}
+  .uc-label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);}
+  .uc-desc{font-size:.67rem;color:var(--text3);line-height:1.4;}
+  .uc-status{font-size:.67rem;display:flex;align-items:center;gap:5px;margin-top:2px;}
+  .uc-status.ok{color:var(--green);}
+  .uc-status.err{color:var(--red);}
+  .uc-status.idle{color:var(--text3);}
+
+  .file-btn{display:inline-flex;align-items:center;gap:6px;background:var(--surface3);
+    border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:.76rem;
+    font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;margin-top:4px;width:fit-content;}
+  .file-btn:hover{border-color:var(--border2);color:var(--text);}
+  .file-input{display:none;}
+
+  .no-curve-note{margin-top:14px;padding:10px 14px;background:rgba(245,158,11,.07);
+    border:1px solid rgba(245,158,11,.25);border-radius:10px;
+    font-size:.69rem;color:var(--yellow);line-height:1.5;}
+
+  /* Curve summary strip */
+  .curve-strip{display:none;margin-top:14px;padding:10px 14px;background:rgba(16,185,129,.07);
+    border:1px solid rgba(16,185,129,.2);border-radius:10px;
+    display:flex;flex-wrap:wrap;gap:16px;align-items:center;}
+  .cs-item{font-size:.7rem;color:var(--text2);}
+  .cs-val{font-weight:700;color:var(--green);}
+
+  /* ── Input card ── */
+  .input-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:20px 22px;margin-bottom:22px;}
+  .input-card h2{font-size:.75rem;font-weight:700;color:var(--text2);margin-bottom:16px;
+    text-transform:uppercase;letter-spacing:.5px;}
+  .form-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;}
+
+  .ifield{display:flex;flex-direction:column;gap:4px;}
+  .ifield label{font-size:.67rem;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);}
+  .ifield input,.ifield select{background:var(--surface2);border:1px solid var(--border);
+    border-radius:9px;color:var(--text);padding:9px 12px;font-size:.875rem;outline:none;
+    transition:border-color .15s;}
+  .ifield input:focus,.ifield select:focus{border-color:var(--accent);}
+  .ifield.grow{flex:1;min-width:130px;}
+  .ifield input.wide{width:100%;}
+
+  .tipo-toggle{display:flex;}
+  .tipo-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text2);
+    padding:9px 18px;font-size:.85rem;font-weight:600;cursor:pointer;transition:all .15s;}
+  .tipo-btn:first-child{border-radius:9px 0 0 9px;}
+  .tipo-btn:last-child{border-radius:0 9px 9px 0;border-left:none;}
+  .tipo-btn.active-cdb{background:var(--accent-soft);border-color:var(--accent);color:#7b9eff;}
+  .tipo-btn.active-lci{background:var(--green-soft);border-color:var(--green);color:var(--green);}
+
+  #rate-prefix{font-size:.7rem;color:var(--text3);background:var(--surface3);
+    border:1px solid var(--border);border-right:none;border-radius:9px 0 0 9px;
+    padding:0 9px;display:flex;align-items:center;white-space:nowrap;}
+  .rate-wrap{display:flex;align-items:stretch;}
+  .rate-wrap input{border-radius:0 9px 9px 0;width:100px;}
+
+  .confirm-btn{background:var(--accent);color:#fff;border:none;border-radius:10px;
+    padding:10px 24px;font-size:.875rem;font-weight:700;cursor:pointer;align-self:flex-end;
+    transition:opacity .15s;white-space:nowrap;letter-spacing:.2px;}
+  .confirm-btn:hover{opacity:.85;}
+  .confirm-btn:active{transform:scale(.97);}
+
+  /* ── Net bar ── */
+  /* ── Benchmark strip ── */
+  .bench-strip{display:flex;flex-wrap:wrap;gap:0;background:var(--surface2);
+    border:1px solid var(--border);border-radius:12px;margin-bottom:12px;overflow:hidden;}
+  .bs-group{display:flex;flex:1;min-width:220px;gap:0;}
+  .bs-item{flex:1;min-width:100px;padding:10px 16px;border-right:1px solid var(--border);}
+  .bs-item:last-child{border-right:none;}
+  .bs-sep{width:1px;background:var(--border2);flex-shrink:0;}
+  .bs-label{display:block;font-size:.61rem;text-transform:uppercase;letter-spacing:.5px;
+    color:var(--text3);margin-bottom:3px;}
+  .bs-val{font-size:.93rem;font-weight:700;color:var(--text);}
+  .bs-val.cdi-clr{color:#60a5fa;}
+  .bs-val.ipca-clr{color:#f59e0b;}
+  .bs-hint{display:block;font-size:.61rem;color:var(--text3);margin-top:1px;}
+
+  .net-bar{display:flex;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--border);
+    border-radius:12px;overflow:hidden;margin-bottom:22px;}
+  .net-item{flex:1;min-width:130px;padding:14px 18px;border-right:1px solid var(--border);}
+  .net-item:last-child{border-right:none;}
+  .ni-label{font-size:.64rem;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);}
+  .ni-val{font-size:1.2rem;font-weight:800;margin-top:5px;letter-spacing:-.5px;}
+  .ni-sub{font-size:.69rem;color:var(--text3);margin-top:2px;}
+  .net-item.hl{background:rgba(91,122,245,.06);}
+  .curve-tag{display:inline-block;font-size:.55rem;font-weight:700;padding:1px 5px;border-radius:6px;
+    background:rgba(167,139,250,.15);color:var(--purple);margin-left:5px;vertical-align:middle;}
+
+  /* ── Equiv columns ── */
+  .equiv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:28px;}
+  @media(max-width:640px){.equiv-grid{grid-template-columns:1fr;}}
+  .equiv-col{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+  .equiv-col-header{padding:12px 16px;border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:10px;}
+  .col-badge{font-size:.7rem;font-weight:800;padding:3px 10px;border-radius:20px;letter-spacing:.4px;}
+  .badge-cdb{background:var(--accent-soft);color:#7b9eff;}
+  .badge-lci{background:var(--green-soft);color:var(--green);}
+  .col-tag{font-size:.72rem;color:var(--text3);}
+  .col-tag.exempt{color:var(--green);font-weight:600;}
+  .equiv-row{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;
+    border-bottom:1px solid var(--border);transition:background .1s;}
+  .equiv-row:last-child{border-bottom:none;}
+  .equiv-row:hover{background:rgba(255,255,255,.02);}
+  .equiv-row.is-input{background:rgba(91,122,245,.07);}
+  .equiv-row.is-input-lci{background:rgba(16,185,129,.07);}
+  .er-left{display:flex;flex-direction:column;gap:2px;}
+  .er-index{font-size:.73rem;font-weight:700;color:var(--text2);}
+  .er-desc{font-size:.65rem;color:var(--text3);}
+  .er-rate{font-size:1rem;font-weight:800;letter-spacing:-.3px;}
+  .tag-input{font-size:.57rem;font-weight:700;padding:2px 6px;border-radius:10px;
+    background:var(--accent-soft);color:#7b9eff;margin-left:6px;vertical-align:middle;}
+  .tag-input-lci{font-size:.57rem;font-weight:700;padding:2px 6px;border-radius:10px;
+    background:var(--green-soft);color:var(--green);margin-left:6px;vertical-align:middle;}
+
+  /* ── Saved table ── */
+  .saved-section{margin-top:4px;}
+  .section-title{font-size:.77rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;
+    color:var(--text2);margin-bottom:14px;display:flex;align-items:center;gap:10px;}
+  .section-title::after{content:'';flex:1;height:1px;background:var(--border);}
+  .s-count{font-size:.67rem;background:var(--accent-soft);color:#7b9eff;
+    border-radius:10px;padding:2px 8px;font-weight:700;}
+
+  .table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border);}
+  table{width:100%;border-collapse:collapse;font-size:.79rem;min-width:920px;}
+  th{background:var(--surface2);color:var(--text3);font-weight:700;padding:10px 13px;
+    text-align:left;font-size:.66rem;text-transform:uppercase;letter-spacing:.4px;
+    border-bottom:1px solid var(--border);white-space:nowrap;}
+  td{padding:11px 13px;border-bottom:1px solid var(--border);white-space:nowrap;color:var(--text2);}
+  tr:last-child td{border-bottom:none;}
+  tr:hover td{background:rgba(255,255,255,.018);}
+  .best-row td:first-child{border-left:3px solid var(--green);}
+
+  .rank-cell{width:38px;text-align:center;}
+  .rank{display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:50%;font-size:.64rem;font-weight:800;}
+  .r1{background:rgba(16,185,129,.22);color:var(--green);}
+  .r2{background:rgba(245,158,11,.18);color:var(--yellow);}
+  .rn{background:var(--surface3);color:var(--text3);}
+
+  .td-bank{font-weight:700;color:var(--text);}
+  .td-net{font-weight:800;color:var(--green);}
+  .td-gross{color:var(--text);}
+  .td-muted{color:var(--text3);}
+  .td-exempt{color:var(--green);font-weight:600;}
+  .del-btn{background:none;border:none;color:var(--text3);cursor:pointer;
+    padding:3px 6px;border-radius:5px;font-size:.85rem;transition:color .15s;}
+  .del-btn:hover{color:var(--red);}
+
+  .empty-state{text-align:center;padding:36px;color:var(--text3);font-size:.82rem;}
+
+  .ir-footer{margin-top:20px;background:var(--surface);border:1px solid var(--border);
+    border-radius:10px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+    font-size:.76rem;color:var(--text3);}
+  .ir-footer strong{color:var(--text2);}
+  .ir-chip{background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+    padding:3px 8px;font-size:.72rem;font-weight:700;color:var(--text2);}
+  .ir-chip.active{border-color:var(--accent);color:#7b9eff;background:var(--accent-soft);}
+
+  @media(max-width:600px){header{padding:12px 16px;}.page{padding:16px 12px 48px;}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Renda <span>Fixa</span> Comparador</div>
+  <div class="hdr-status">
+    <span class="dot" id="hdr-dot"></span>
+    <span id="hdr-label">Sem curva carregada</span>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- ── Curvas de Projeção ── -->
+  <div class="curves-card">
+    <div class="card-head">
+      <h2>Projeções BACEN</h2>
+      <span class="curve-badge">Curva de Juros</span>
+    </div>
+
+    <div class="upload-grid">
+
+      <!-- SELIC / COPOM -->
+      <div class="upload-card" id="uc-selic">
+        <div class="uc-label">Meta Selic por reunião COPOM</div>
+        <div class="uc-desc">XLS/CSV do sistema Expectativas BACEN — taxa esperada por reunião do COPOM.<br>Datas das reuniões mapeadas pelo calendário oficial.</div>
+        <label class="file-btn">
+          ↑ Selecionar XLS / CSV
+          <input type="file" accept=".xls,.xlsx,.csv,.txt" class="file-input" id="file-selic" onchange="handleFile('selic',this)">
+        </label>
+        <div class="uc-status idle" id="st-selic">Aguardando arquivo…</div>
+      </div>
+
+      <!-- IPCA Mensal -->
+      <div class="upload-card" id="uc-ipca-m">
+        <div class="uc-label">IPCA Mensal</div>
+        <div class="uc-desc">XLS/CSV com projeções mensais de IPCA.<br>Usa sempre a data de coleta mais recente do arquivo.</div>
+        <label class="file-btn">
+          ↑ Selecionar XLS / CSV
+          <input type="file" accept=".xls,.xlsx,.csv,.txt" class="file-input" id="file-ipca-m" onchange="handleFile('ipca_m',this)">
+        </label>
+        <div class="uc-status idle" id="st-ipca-m">Aguardando arquivo…</div>
+      </div>
+
+      <!-- IPCA Anual -->
+      <div class="upload-card" id="uc-ipca-a">
+        <div class="uc-label">IPCA Anual (fallback)</div>
+        <div class="uc-desc">XLS/CSV com projeções anuais de IPCA para períodos sem dado mensal.<br>Usa sempre a data de coleta mais recente do arquivo.</div>
+        <label class="file-btn">
+          ↑ Selecionar XLS / CSV
+          <input type="file" accept=".xls,.xlsx,.csv,.txt" class="file-input" id="file-ipca-a" onchange="handleFile('ipca_a',this)">
+        </label>
+        <div class="uc-status idle" id="st-ipca-a">Aguardando arquivo…</div>
+      </div>
+
+    </div>
+
+    <!-- Curve summary strip (shown when loaded) -->
+    <div class="curve-strip" id="curve-strip" style="display:none">
+      <div class="cs-item">Selic atual: <span class="cs-val" id="cs-selic">—</span></div>
+      <div class="cs-item">Última reunião COPOM: <span class="cs-val" id="cs-copom">—</span></div>
+      <div class="cs-item">IPCA mensal até: <span class="cs-val" id="cs-ipca-m">—</span></div>
+      <div class="cs-item">IPCA anual até: <span class="cs-val" id="cs-ipca-a">—</span></div>
+      <div class="cs-item">Curva de: <span class="cs-val" id="cs-range">—</span></div>
+    </div>
+
+    <div class="no-curve-note" id="no-curve-note" style="display:none">
+      ⚠ Faça upload dos três arquivos de expectativas do BACEN acima para habilitar os cálculos.
+    </div>
+  </div>
+
+  <!-- ── Input do ativo ── -->
+  <div class="input-card">
+    <h2>Informações do ativo</h2>
+    <div class="form-row">
+
+      <div class="ifield">
+        <label>Tipo</label>
+        <div class="tipo-toggle">
+          <button class="tipo-btn active-cdb" id="btn-cdb" onclick="setTipo('CDB')">CDB</button>
+          <button class="tipo-btn" id="btn-lci" onclick="setTipo('LCI/LCA')">LCI / LCA</button>
+        </div>
+      </div>
+
+      <div class="ifield grow">
+        <label>Banco emissor</label>
+        <input type="text" id="bank-input" class="wide" placeholder="Ex: Banco Inter, XP, BTG…" autocomplete="off">
+      </div>
+
+      <div class="ifield">
+        <label>Indexação</label>
+        <select id="index-sel" onchange="onIndexChange()">
+          <option value="cdi_pct">% do CDI</option>
+          <option value="pre">Pré-fixado</option>
+          <option value="cdi_plus">CDI +</option>
+          <option value="ipca_plus">IPCA +</option>
+        </select>
+      </div>
+
+      <div class="ifield">
+        <label>Taxa informada</label>
+        <div class="rate-wrap">
+          <div id="rate-prefix">% CDI</div>
+          <input type="number" id="rate-input" step="0.01" value="110" oninput="recalc()">
+        </div>
+      </div>
+
+      <div class="ifield grow">
+        <label>Data de vencimento</label>
+        <input type="date" id="maturity" oninput="recalc()" class="wide">
+      </div>
+
+      <button class="confirm-btn" onclick="confirmEntry()">＋ Adicionar</button>
+
+    </div>
+  </div>
+
+  <!-- ── Benchmark strip ── -->
+  <div class="bench-strip" id="bench-strip" style="display:none">
+    <div class="bs-group">
+      <div class="bs-item">
+        <span class="bs-label">CDI acumulado</span>
+        <span class="bs-val cdi-clr" id="bs-cdi-per">—</span>
+        <span class="bs-hint" id="bs-cdi-per-h">no período</span>
+      </div>
+      <div class="bs-item">
+        <span class="bs-label">CDI a.a. efetivo</span>
+        <span class="bs-val cdi-clr" id="bs-cdi-ann">—</span>
+        <span class="bs-hint">base para %CDI e CDI+</span>
+      </div>
+    </div>
+    <div class="bs-sep"></div>
+    <div class="bs-group">
+      <div class="bs-item">
+        <span class="bs-label">IPCA acumulado</span>
+        <span class="bs-val ipca-clr" id="bs-ipca-per">—</span>
+        <span class="bs-hint" id="bs-ipca-per-h">no período</span>
+      </div>
+      <div class="bs-item">
+        <span class="bs-label">IPCA a.a. efetivo</span>
+        <span class="bs-val ipca-clr" id="bs-ipca-ann">—</span>
+        <span class="bs-hint">base para IPCA+</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Summary bar ── -->
+  <div class="net-bar">
+    <div class="net-item hl">
+      <div class="ni-label">Retorno bruto a.a.</div>
+      <div class="ni-val" id="s-gross">—</div>
+      <div class="ni-sub" id="s-gross-p">—</div>
+    </div>
+    <div class="net-item">
+      <div class="ni-label">IR aplicado</div>
+      <div class="ni-val" id="s-ir">—</div>
+      <div class="ni-sub" id="s-days">—</div>
+    </div>
+    <div class="net-item">
+      <div class="ni-label">Retorno líquido a.a.</div>
+      <div class="ni-val" id="s-net">—</div>
+      <div class="ni-sub" id="s-net-p">—</div>
+    </div>
+    <div class="net-item">
+      <div class="ni-label">Vencimento</div>
+      <div class="ni-val" id="s-mat">—</div>
+      <div class="ni-sub" id="s-mat-d">—</div>
+    </div>
+  </div>
+
+  <!-- ── Equiv columns ── -->
+  <div class="equiv-grid" id="equiv-grid">
+    <div class="empty-state" style="grid-column:1/-1">Preencha os dados do ativo para ver as taxas equivalentes.</div>
+  </div>
+
+  <!-- ── Ranking ── -->
+  <div class="saved-section" id="saved-section" style="display:none">
+    <div class="section-title">
+      Ranking comparativo
+      <span class="s-count" id="saved-count">0</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="rank-cell">#</th>
+            <th>Banco</th>
+            <th>Tipo</th>
+            <th>Indexação</th>
+            <th>Vencimento</th>
+            <th>Prazo</th>
+            <th>IR</th>
+            <th>Bruto a.a.</th>
+            <th>Líquido a.a. ↓</th>
+            <th>Equiv. Pré</th>
+            <th>Equiv. % CDI</th>
+            <th>Equiv. CDI+</th>
+            <th>Equiv. IPCA+</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="saved-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="ir-footer">
+    <strong>IR sobre ganhos (CDB/RDB):</strong>
+    <span><span class="ir-chip" id="ir-chip-1">22,5%</span> até 180d</span>
+    <span><span class="ir-chip" id="ir-chip-2">20,0%</span> 181–360d</span>
+    <span><span class="ir-chip" id="ir-chip-3">17,5%</span> 361–720d</span>
+    <span><span class="ir-chip" id="ir-chip-4">15,0%</span> &gt;720d</span>
+    <span style="margin-left:4px">LCI/LCA: <strong style="color:var(--green)">isento de IR</strong></span>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+let tipo   = 'CDB';
+let saved  = [];
+let entryId= 0;
+
+const raw = { selic: null, ipcaM: null, ipcaA: null };
+let CDI_CURVE  = null;
+let IPCA_CURVE = null;
+let CURVE_FROM = null;
+let CURVE_TO   = null;
+
+// ═══════════════════════════════════════════════════
+// COPOM CALENDAR  (decisão = 2º dia da reunião)
+// ═══════════════════════════════════════════════════
+const COPOM_DATES = {
+  // 2024  (reuniões 260–267)
+  260:new Date(2024,0,31), 261:new Date(2024,2,20), 262:new Date(2024,4,8),
+  263:new Date(2024,5,19), 264:new Date(2024,6,31), 265:new Date(2024,8,18),
+  266:new Date(2024,10,6), 267:new Date(2024,11,11),
+  // 2025  (reuniões 268–275)
+  268:new Date(2025,0,29), 269:new Date(2025,2,19), 270:new Date(2025,4,7),
+  271:new Date(2025,5,18), 272:new Date(2025,6,30), 273:new Date(2025,8,17),
+  274:new Date(2025,10,5), 275:new Date(2025,11,10),
+  // 2026  (reuniões 276–283)
+  276:new Date(2026,0,28), 277:new Date(2026,2,18), 278:new Date(2026,3,29),
+  279:new Date(2026,5,17), 280:new Date(2026,7,5),  281:new Date(2026,8,16),
+  282:new Date(2026,10,4), 283:new Date(2026,11,9),
+};
+// Primeira reunião do ano (base para índices NR/YYYY)
+const COPOM_YEAR_OFFSET = {2024:260,2025:268,2026:276,2027:284,2028:292,2029:300,2030:308};
+
+function copomDateFromLabel(label){
+  if(!label) return null;
+  const s = label.toLowerCase().replace(/[°ºa]/g,'').trim();
+
+  // "277 reuniao" ou "277ª reunião" → número absoluto
+  const absM = s.match(/^(\d{3,})\s*reuni/);
+  if(absM){
+    const n=parseInt(absM[1]);
+    if(COPOM_DATES[n]) return COPOM_DATES[n];
+    return extrapolateCopom(n);
+  }
+
+  // "2 reuniao de 2026"
+  const relM = s.match(/^(\d+)\s*reuni[aã]o\s*de\s*(\d{4})/);
+  if(relM){
+    const idx=parseInt(relM[1]), yr=parseInt(relM[2]);
+    const base=COPOM_YEAR_OFFSET[yr]||(COPOM_YEAR_OFFSET[2026]+Math.max(0,yr-2026)*8);
+    const n=base+idx-1;
+    if(COPOM_DATES[n]) return COPOM_DATES[n];
+    return extrapolateCopom(n);
+  }
+
+  // "1 reuniao" sem ano — infere pelo último ano com base
+  const noYrM = s.match(/^(\d+)\s*reuni/);
+  if(noYrM){
+    const idx=parseInt(noYrM[1]);
+    // Tenta 2026, 2025, 2027 em ordem
+    for(const yr of [2026,2025,2027]){
+      const base=COPOM_YEAR_OFFSET[yr];
+      if(base){const n=base+idx-1;if(COPOM_DATES[n]) return COPOM_DATES[n];}
+    }
+  }
+  return null;
+}
+
+function extrapolateCopom(n){
+  // Encontra a última reunião conhecida e avança 46 dias por reunião
+  const known=Object.entries(COPOM_DATES).map(([k,v])=>[+k,v]).sort((a,b)=>a[0]-b[0]);
+  const [lastN,lastD]=known[known.length-1];
+  const d=new Date(lastD);
+  d.setDate(d.getDate()+(n-lastN)*46);
+  return d;
+}
+
+
+// ═══════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════
+const today   = () => { const d=new Date(); d.setHours(0,0,0,0); return d; };
+const todayStr= () => fmtDate(today());
+const getIR   = d => d<=180?.225:d<=360?.20:d<=720?.175:.15;
+const irLabel = d => d<=180?'22,5%':d<=360?'20,0%':d<=720?'17,5%':'15,0%';
+const calcDays= m => { const t=today();const[y,mo,d]=m.split('-').map(Number);const v=new Date(y,mo-1,d);return Math.round((v-t)/86400000); };
+const fmt     = (v,dec=2) => (v==null||isNaN(v)||!isFinite(v))?'—':v.toFixed(dec).replace('.',',');
+const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+// ── Feriados ──
+function easterDate(year){
+  const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,
+        f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+        i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+  return new Date(year,month-1,day);
+}
+const _hCache={};
+function isHoliday(date){
+  const y=date.getFullYear();
+  if(!_hCache[y]){
+    const hs=new Set();
+    const add=(y,m,d)=>hs.add(`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
+    add(y,1,1);add(y,4,21);add(y,5,1);add(y,9,7);add(y,10,12);
+    add(y,11,2);add(y,11,15);if(y>=2024)add(y,11,20);add(y,12,25);
+    const ea=easterDate(y);
+    [[-48],[-47],[-2],[60]].forEach(([o])=>{
+      const d=new Date(ea);d.setDate(d.getDate()+o);
+      add(d.getFullYear(),d.getMonth()+1,d.getDate());
+    });
+    _hCache[y]=hs;
+  }
+  return _hCache[y].has(fmtDate(date));
+}
+function isBizDay(d){
+  const w=d.getDay(); return w!==0&&w!==6&&!isHoliday(d);
+}
+// "Data de início" (D) = próximo dia útil a partir de hoje (não entra na contagem).
+// Contagem começa de D+1 até vencimento (inclusive).
+function effectiveCountStart(){
+  const d=new Date(today());
+  while(!isBizDay(d)) d.setDate(d.getDate()+1); // avança até próximo dia útil = D
+  d.setDate(d.getDate()+1); // D+1 = primeiro dia que entra
+  return d;
+}
+function calcBizDays(mat){
+  let count=0;
+  const d=effectiveCountStart();
+  const[y,mo,day]=mat.split('-').map(Number);
+  const end=new Date(y,mo-1,day); // inclui vencimento
+  while(d<=end){if(isBizDay(d))count++;d.setDate(d.getDate()+1);}
+  return count;
+}
+function countBizDaysInMonth(yr,mo){
+  let n=0;
+  const d=new Date(yr,mo-1,1);
+  while(d.getMonth()===mo-1){if(isBizDay(d))n++;d.setDate(d.getDate()+1);}
+  return n||21;
+}
+
+
+// ═══════════════════════════════════════════════════
+// PARSING UTILITIES
+// ═══════════════════════════════════════════════════
+function parseBRDate(s){
+  if(!s) return null;
+  let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1]);
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+  return null;
+}
+function parseBRNum(s){
+  if(s==null||s===''||s==='-') return null;
+  s=String(s).trim().replace(/[^\d.,\-]/g,''); // strip % and other symbols
+  if(!s) return null;
+  let n;
+  if(s.includes(',')){
+    // Brazilian format: dots = thousands separator, comma = decimal
+    n=parseFloat(s.replace(/\./g,'').replace(',','.'));
+  } else {
+    // Standard/English format: dot = decimal (SheetJS numeric cells)
+    n=parseFloat(s);
+  }
+  return isNaN(n)?null:n;
+}
+function normHeader(h){
+  // Preserve / and digits — only lowercase + accent removal
+  return String(h||'').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
+function findCol(headers,candidates){
+  for(const c of candidates){
+    const cn=normHeader(c);
+    const found=headers.find(h=>h===cn||h.includes(cn));
+    if(found!==undefined) return found;
+  }
+  return null;
+}
+
+// Convert any file (XLS binary, HTML-XLS, CSV/TSV) → array of objects
+async function fileToRows(file){
+  return new Promise((resolve,reject)=>{
+    const ext=file.name.split('.').pop().toLowerCase();
+
+    if(ext==='xlsx'||(ext==='xls')){
+      // Try SheetJS first (handles both binary XLS and HTML-table XLS)
+      const reader=new FileReader();
+      reader.onload=e=>{
+        try{
+          const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+          // Try each sheet — BACEN files often have metadata on sheet 1
+          // and data on a later sheet. Pick the first sheet with a detected type.
+          let bestRows=null;
+          for(const sheetName of wb.SheetNames){
+            const ws=wb.Sheets[sheetName];
+            const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+            const rows=aoaToRows(aoa);
+            if(!rows||rows.length===0) continue;
+            const detected=detectFileType(rows);
+            if(detected){bestRows=rows;break;} // found a sheet with a known format
+            if(!bestRows&&rows.length>0) bestRows=rows; // fallback: first non-empty
+          }
+          resolve(bestRows||[]);
+        }catch(err){
+          // Fallback: try reading as text (HTML-wrapped XLS from BACEN)
+          const tr=new FileReader();
+          tr.onload=e2=>resolve(textToRows(e2.target.result));
+          tr.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));
+          tr.readAsText(file,'windows-1252');
+        }
+      };
+      reader.onerror=()=>reject(new Error('Erro ao ler arquivo.'));
+      reader.readAsArrayBuffer(file);
+    } else {
+      // CSV / TXT
+      const reader=new FileReader();
+      reader.onload=e=>resolve(textToRows(e.target.result));
+      reader.onerror=()=>reject(new Error('Erro ao ler arquivo.'));
+      reader.readAsText(file,'UTF-8');
+    }
+  });
+}
+
+// Find the index of the actual header row (BACEN files may have title rows before headers).
+// Supports both matrix format ("Data" first cell) and statistics format ("Refer\u00eancia..." first cell).
+function findHeaderIdx(rows2d){
+  const norm=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  // Pass 1: look for exact "data" first cell (matrix format \u2014 highest priority)
+  for(let i=0;i<Math.min(rows2d.length,10);i++){
+    if(norm(rows2d[i][0])==='data') return i;
+  }
+  // Pass 2: look for statistics format \u2014 first cell starts with "referencia" or "periodo" or "mes" and row has \u22652 cells
+  const STAT_KEYS=['referencia','periodo','mes/ano','mes referencia','indicador (mes'];
+  for(let i=0;i<Math.min(rows2d.length,10);i++){
+    const f=norm(rows2d[i][0]);
+    const nonEmpty=rows2d[i].filter(c=>c!=null&&String(c).trim()).length;
+    if(nonEmpty>=2&&STAT_KEYS.some(k=>f.startsWith(k))) return i;
+  }
+  // Pass 3: row with most non-empty cells (general heuristic \u2014 skip single-cell title rows)
+  let best=0,bestN=0;
+  for(let i=0;i<Math.min(rows2d.length,10);i++){
+    const n=rows2d[i].filter(c=>c!=null&&String(c).trim()).length;
+    if(n>bestN){bestN=n;best=i;}
+  }
+  return bestN>1?best:0;
+}
+
+function aoaToRows(aoa){
+  // Skip blank leading rows then find real header row
+  let hi=0;
+  while(hi<aoa.length&&aoa[hi].every(c=>!c)) hi++;
+  if(hi>=aoa.length) return [];
+  hi=findHeaderIdx(aoa.slice(hi))+hi;
+  // Map headers: Date objects (SheetJS cellDates:true) → __date_YYYY_M key
+  const headers=aoa[hi].map(h=>{
+    if(h instanceof Date) return `__date_${h.getFullYear()}_${h.getMonth()+1}`;
+    return normHeader(String(h||''));
+  });
+  const rows=[];
+  for(let i=hi+1;i<aoa.length;i++){
+    if(aoa[i].every(c=>!c)) continue;
+    const row={};
+    headers.forEach((h,j)=>{
+      const v=aoa[i][j];
+      if(v instanceof Date)
+        row[h]=`${String(v.getDate()).padStart(2,'0')}/${String(v.getMonth()+1).padStart(2,'0')}/${v.getFullYear()}`;
+      else row[h]=String(v==null?'':v).trim();
+    });
+    rows.push(row);
+  }
+  return rows;
+}
+
+function textToRows(text){
+  // Handle HTML table (BACEN HTML-wrapped XLS)
+  if(/<html|<table/i.test(text)){
+    const div=document.createElement('div');
+    div.innerHTML=text;
+    const table=div.querySelector('table');
+    if(table){
+      const aoa=Array.from(table.querySelectorAll('tr'))
+        .map(tr=>Array.from(tr.querySelectorAll('td,th')).map(c=>c.innerText.trim()));
+      return aoaToRows(aoa);
+    }
+  }
+  // Plain CSV / TSV
+  const lines=text.trim().split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2) return [];
+  const sep=lines[0].includes(';')?';':(lines[0].includes('\t')?'\t':',');
+
+  // Find header row: "Data" (matrix) OR "Refer\u00eancia..."/"Per\u00edodo..." (statistics) OR most-cells heuristic
+  const normF=s=>s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const STAT_KEYS=['referencia','periodo','mes/ano','mes referencia'];
+  let hi=0;
+  // Pass 1: exact "data"
+  for(let i=0;i<Math.min(lines.length,10);i++){
+    if(normF(lines[i].split(sep)[0])==='data'){hi=i;break;}
+  }
+  // Pass 2: statistics header keywords
+  if(hi===0){
+    for(let i=0;i<Math.min(lines.length,10);i++){
+      const f=normF(lines[i].split(sep)[0]);
+      const cols=lines[i].split(sep).filter(v=>v.trim()).length;
+      if(cols>=2&&STAT_KEYS.some(k=>f.startsWith(k))){hi=i;break;}
+    }
+  }
+  // Pass 3: row with most columns (skip single-cell title rows)
+  if(hi===0){
+    let bestN=lines[0].split(sep).length;
+    for(let i=1;i<Math.min(lines.length,10);i++){
+      const n=lines[i].split(sep).filter(v=>v.trim()).length;
+      if(n>bestN){bestN=n;hi=i;}
+    }
+  }
+
+  const headers=lines[hi].split(sep).map(v=>normHeader(v.replace(/"/g,'')));
+  const rows=[];
+  for(let i=hi+1;i<lines.length;i++){
+    const vals=lines[i].split(sep).map(v=>v.trim().replace(/"/g,''));
+    if(vals.every(v=>!v)) continue;
+    const row={};
+    headers.forEach((h,j)=>row[h]=vals[j]||'');
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Keep only rows from the most recent "Data" (collection date)
+function filterMostRecent(rows, dateColOptions){
+  const dcol=findCol(Object.keys(rows[0]||{}),dateColOptions);
+  if(!dcol) return rows;
+  let maxT=0;
+  for(const r of rows){
+    const d=parseBRDate(r[dcol]);
+    if(d&&d.getTime()>maxT) maxT=d.getTime();
+  }
+  if(!maxT) return rows;
+  return rows.filter(r=>{const d=parseBRDate(r[dcol]);return d&&d.getTime()===maxT;});
+}
+
+// ── Parse SELIC (Meta Selic por reunião COPOM) ── MATRIX FORMAT
+// Rows: [{data:"dd/mm/yyyy", "2r/2026":"14,75", "3r/2026":"14,25", ...}]
+function parseSELIC(rows){
+  if(!rows||!rows.length) return {error:'Arquivo vazio.'};
+  const headers=Object.keys(rows[0]);
+
+  // Sort rows by collection date ascending
+  const sorted=[...rows].sort((a,b)=>{
+    const da=parseBRDate(a['data']||''),db=parseBRDate(b['data']||'');
+    return (da?da.getTime():0)-(db?db.getTime():0);
+  });
+
+  // For each period column, remember last non-empty value across all rows
+  // (covers past meetings that are blank in the latest row)
+  const lastVal={};
+  for(const row of sorted){
+    for(const h of headers){
+      if(h==='data') continue;
+      const v=row[h]; if(v&&v.trim()) lastVal[h]=v.trim();
+    }
+  }
+
+  const meetings=[];
+  for(const h of headers){
+    if(h==='data') continue;
+    // Match "NR/YYYY" e.g. "2r/2026"
+    const m=h.match(/^(\d+)r\/(\d{4})$/);
+    if(!m) continue;
+    const N=parseInt(m[1]),YYYY=parseInt(m[2]);
+    const base=COPOM_YEAR_OFFSET[YYYY]||(COPOM_YEAR_OFFSET[2026]+Math.max(0,YYYY-2026)*8);
+    const meetingNum=base+(N-1);
+    const dateRaw=COPOM_DATES[meetingNum]?new Date(COPOM_DATES[meetingNum]):extrapolateCopom(meetingNum);
+    const rate=parseBRNum(lastVal[h]||'');
+    if(rate==null) continue;
+    meetings.push({date:new Date(dateRaw), selic:rate, meetingNum});
+  }
+
+  if(!meetings.length)
+    return {error:'Nenhuma reunião encontrada. Colunas: '+headers.join(', ')};
+
+  meetings.sort((a,b)=>a.date-b.date);
+
+  // Determine current Selic: rate from last meeting on or before today
+  const t=today();
+  let currentSelic=meetings[0].selic;
+  for(const m of meetings){if(m.date<=t)currentSelic=m.selic;else break;}
+
+  return {data:meetings, currentSelic};
+}
+
+// ── Parse IPCA Mensal ── suporta FORMATO MATRIZ e FORMATO ESTATÍSTICAS ──
+// Formato A (matriz): rows=[{data:"dd/mm/yyyy", "abr/2026":"0,72", ...}]  → período nas colunas
+// Formato B (estatísticas BACEN): rows=[{"referencia":"abr/2026", "mediana":"0,72", ...}]  → período nas linhas
+function parseIPCAMensal(rows){
+  if(!rows||!rows.length) return {error:'Arquivo vazio.'};
+  const headers=Object.keys(rows[0]);
+  // Abreviações em PT e EN (Excel pode gerar headers em inglês)
+  const PT_MONTHS={
+    jan:1, fev:2, feb:2,
+    mar:3,
+    abr:4, apr:4,
+    mai:5, may:5,
+    jun:6,
+    jul:7,
+    ago:8, aug:8,
+    set:9, sep:9,
+    out:10,oct:10,
+    nov:11,
+    dez:12,dec:12,
+  };
+
+  console.log('[IPCA_M] headers:',headers.join(' | '));
+  console.log('[IPCA_M] first row:',JSON.stringify(rows[0]));
+
+  // ── FORMATO A: matriz (períodos nas colunas) ──
+  const sorted=[...rows].sort((a,b)=>{
+    const da=parseBRDate(a['data']||''),db=parseBRDate(b['data']||'');
+    return (da?da.getTime():0)-(db?db.getTime():0);
+  });
+  const latestRow=sorted[sorted.length-1];
+  const monthly=[];
+  for(const h of headers){
+    if(h==='data') continue;
+    let year=null,monthNum=null;
+    const m1=h.match(/^([a-záéíóú]{3})\/(\d{2})$/);
+    if(m1){monthNum=PT_MONTHS[m1[1]];year=2000+parseInt(m1[2]);}
+    if(!year){const m1b=h.match(/^([a-záéíóú]{3})\/(\d{4})$/);if(m1b){monthNum=PT_MONTHS[m1b[1]];year=parseInt(m1b[2]);}}
+    if(!year){const m2=h.match(/^__date_(\d{4})_(\d{1,2})$/);if(m2){year=parseInt(m2[1]);monthNum=parseInt(m2[2]);}}
+    if(!year){const m3=h.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m3){year=parseInt(m3[3]);monthNum=parseInt(m3[2]);}}
+    if(!year){const m4=h.match(/^(\d{1,2})\/(\d{4})$/);if(m4){monthNum=parseInt(m4[1]);year=parseInt(m4[2]);}}
+    if(!year||!monthNum||monthNum<1||monthNum>12) continue;
+    const rate=parseBRNum(latestRow[h]||'');
+    if(rate==null) continue;
+    monthly.push({year,month:monthNum,rate});
+  }
+  if(monthly.length>0){
+    monthly.sort((a,b)=>a.year!==b.year?a.year-b.year:a.month-b.month);
+    console.log('[IPCA_M] formato A encontrado,',monthly.length,'meses');
+    return {data:monthly};
+  }
+
+  // ── FORMATO B: estatísticas BACEN (períodos nas linhas) ──
+  // Ex: primeira coluna = "abr/2026" ou "01/04/2026"; coluna de valor = "mediana"/"media"/"valor"
+  const firstCol=headers[0];
+  // Coluna de valor: preferir mediana > media (não número de respondentes) > valor > 2ª coluna
+  const valCol=headers.find(h=>h.includes('mediana'))
+    ||headers.find(h=>h.includes('media')&&!h.includes('numero')&&!h.includes('respond'))
+    ||headers.find(h=>h==='valor')
+    ||headers[1];
+  const monthlyB=[];
+  for(const row of rows){
+    const periodStr=(row[firstCol]||'').trim();
+    let year=null,monthNum=null;
+    // "abr/2026" ou "abr/26"
+    const pm1=periodStr.match(/^([a-záéíóú]{3})\/(\d{2,4})$/i);
+    if(pm1){
+      monthNum=PT_MONTHS[pm1[1].toLowerCase()];
+      year=pm1[2].length===2?2000+parseInt(pm1[2]):parseInt(pm1[2]);
+    }
+    // "01/04/2026" (dia=1 → período de referência)
+    if(!year){
+      const pm2=periodStr.match(/^(\d{1,2})\/(\d{2})\/(\d{2,4})$/);
+      if(pm2&&parseInt(pm2[1])<=3){// dia 1, 2 ou 3 → considerar como ref
+        monthNum=parseInt(pm2[2]);
+        year=pm2[3].length===2?2000+parseInt(pm2[3]):parseInt(pm2[3]);
+      }
+    }
+    // "04/2026" no campo período (mm/yyyy)
+    if(!year){
+      const pm3=periodStr.match(/^(\d{1,2})\/(\d{4})$/);
+      if(pm3){monthNum=parseInt(pm3[1]);year=parseInt(pm3[2]);}
+    }
+    if(!year||!monthNum||monthNum<1||monthNum>12) continue;
+    const rate=parseBRNum(row[valCol]||'');
+    if(rate==null) continue;
+    monthlyB.push({year,month:monthNum,rate});
+  }
+  if(monthlyB.length>0){
+    monthlyB.sort((a,b)=>a.year!==b.year?a.year-b.year:a.month-b.month);
+    console.log('[IPCA_M] formato B (estatísticas) encontrado,',monthlyB.length,'meses, coluna valor:',valCol);
+    return {data:monthlyB};
+  }
+
+  return {error:'Nenhum dado mensal válido. Colunas: '+headers.join(', ')};
+}
+
+// ── Parse IPCA Anual ── suporta FORMATO MATRIZ e FORMATO ESTATÍSTICAS ──
+function parseIPCAAnual(rows){
+  if(!rows||!rows.length) return {error:'Arquivo vazio.'};
+  const headers=Object.keys(rows[0]);
+
+  console.log('[IPCA_A] headers:',headers.join(' | '));
+  console.log('[IPCA_A] first row:',JSON.stringify(rows[0]));
+
+  // ── FORMATO A: matriz (anos nas colunas) ──
+  const sorted=[...rows].sort((a,b)=>{
+    const da=parseBRDate(a['data']||''),db=parseBRDate(b['data']||'');
+    return (da?da.getTime():0)-(db?db.getTime():0);
+  });
+  const latestRow=sorted[sorted.length-1];
+  const annual=[];
+  for(const h of headers){
+    if(h==='data') continue;
+    const m=h.match(/^(20\d{2})$/);
+    if(!m) continue;
+    const year=parseInt(m[1]);
+    const rate=parseBRNum(latestRow[h]||'');
+    if(rate==null) continue;
+    annual.push({year,rate});
+  }
+  if(annual.length>0){
+    annual.sort((a,b)=>a.year-b.year);
+    console.log('[IPCA_A] formato A encontrado,',annual.length,'anos');
+    return {data:annual};
+  }
+
+  // ── FORMATO B: estatísticas BACEN (anos nas linhas) ──
+  const firstCol=headers[0];
+  const valCol=headers.find(h=>h.includes('mediana'))
+    ||headers.find(h=>h.includes('media')&&!h.includes('numero')&&!h.includes('respond'))
+    ||headers.find(h=>h==='valor')
+    ||headers[1];
+  const annualB=[];
+  for(const row of rows){
+    const periodStr=(row[firstCol]||'').trim();
+    const m=periodStr.match(/^(20\d{2})$/);
+    if(!m) continue;
+    const year=parseInt(m[1]);
+    const rate=parseBRNum(row[valCol]||'');
+    if(rate==null) continue;
+    annualB.push({year,rate});
+  }
+  if(annualB.length>0){
+    annualB.sort((a,b)=>a.year-b.year);
+    console.log('[IPCA_A] formato B (estatísticas) encontrado,',annualB.length,'anos, coluna valor:',valCol);
+    return {data:annualB};
+  }
+
+  return {error:'Nenhum dado anual válido. Colunas: '+headers.join(', ')};
+}
+
+// Auto-detect file type from column headers (matrix format)
+function detectFileType(rows){
+  if(!rows||!rows.length) return null;
+  const headers=Object.keys(rows[0]);
+  // SELIC: has columns like "2r/2026"
+  if(headers.some(h=>/^\d+r\/\d{4}$/.test(h))) return 'selic';
+  // IPCA Mensal: "mar/26", "mar/2026", "04/2026", "__date_2026_4", or "01/04/2026"
+  if(headers.some(h=>
+    /^(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\/\d{2,4}$/.test(h)||
+    /^__date_\d{4}_\d{1,2}$/.test(h)||
+    /^\d{1,2}\/\d{4}$/.test(h)
+  )) return 'ipca_m';
+  // IPCA Anual: has columns like "2026"
+  if(headers.some(h=>/^20\d{2}$/.test(h))) return 'ipca_a';
+  return null;
+}
+
+
+// ═══════════════════════════════════════════════════
+// CURVE BUILDERS
+// ═══════════════════════════════════════════════════
+const CURVE_HORIZON_DAYS = 365 * 6; // build 6 years forward
+
+function buildCDICurve(meetings){
+  // meetings: [{date:Date, selic:number}] sorted asc
+  const curve=new Map();
+  const from=today();
+  const to=new Date(from);to.setDate(to.getDate()+CURVE_HORIZON_DAYS);
+
+  // Extend beyond last meeting: hold last Selic + extrapolate meetings every 45 days
+  const extended=[...meetings];
+  let last=extended[extended.length-1];
+  while(last.date<to){
+    const nd=new Date(last.date);nd.setDate(nd.getDate()+46);
+    extended.push({date:nd,selic:last.selic});
+    last=extended[extended.length-1];
+  }
+
+  for(let d=new Date(from);d<=to;d.setDate(d.getDate()+1)){
+    if(!isBizDay(d)){continue;}
+    const ds=fmtDate(d);
+    // Find Selic: last meeting on or before d
+    let selic=extended[0].selic;
+    for(const m of extended){if(m.date<=d)selic=m.selic;else break;}
+    const cdi=selic-0.10;
+    curve.set(ds, Math.pow(1+cdi/100,1/252)-1);
+  }
+  return {curve,from,to};
+}
+
+function buildIPCACurve(monthly,annual){
+  const curve=new Map();
+  const from=today();
+  const to=new Date(from);to.setDate(to.getDate()+CURVE_HORIZON_DAYS);
+
+  // Last annual rate for far extrapolation
+  const lastAnnual=annual&&annual.length>0?annual[annual.length-1].rate:4.71;
+
+  // Debug: log what data was received
+  console.log('[IPCA] monthly entries:', monthly?monthly.length:0,
+    monthly?monthly.map(x=>x.month+'/'+x.year+'='+x.rate+'%').join(', '):'none');
+  console.log('[IPCA] annual entries:', annual?annual.length:0,
+    annual?annual.map(x=>x.year+'='+x.rate+'%').join(', '):'none');
+
+  for(let d=new Date(from);d<=to;d.setDate(d.getDate()+1)){
+    if(!isBizDay(d)){continue;}
+    const ds=fmtDate(d);
+    const yr=d.getFullYear(),mo=d.getMonth()+1;
+
+    const mData=monthly?monthly.find(x=>x.year===yr&&x.month===mo):null;
+    if(mData){
+      const bizMonth=countBizDaysInMonth(yr,mo)||21;
+      curve.set(ds, Math.pow(1+mData.rate/100,1/bizMonth)-1);
+    } else {
+      const aData=annual?annual.find(x=>x.year===yr):null;
+      const aRate=aData?aData.rate:lastAnnual;
+      curve.set(ds, Math.pow(1+aRate/100,1/252)-1);
+    }
+  }
+  // Debug: verify key test entries
+  const dbgDates=['2026-04-27','2026-05-04','2027-05-31'];
+  dbgDates.forEach(ds=>{
+    const v=curve.get(ds);
+    console.log(`[IPCA] curve[${ds}] =`,v!=null?(v*100).toFixed(5)+'%/dia':'MISSING');
+  });
+  console.log('[IPCA] DU por mês — abr/26:'+countBizDaysInMonth(2026,4)+
+    ' mai/26:'+countBizDaysInMonth(2026,5)+
+    ' nov/26:'+countBizDaysInMonth(2026,11)+
+    ' fev/27:'+countBizDaysInMonth(2027,2)+
+    ' mai/27:'+countBizDaysInMonth(2027,5));
+  return {curve,from,to};
+}
+
+function tryBuildCurves(){
+  const hasSelic  = raw.selic  && raw.selic.data;
+  const hasIpcaM  = raw.ipcaM  && raw.ipcaM.data;
+  const hasIpcaA  = raw.ipcaA  && raw.ipcaA.data;
+
+  if(!hasSelic && !hasIpcaM && !hasIpcaA){
+    CDI_CURVE=null;IPCA_CURVE=null;
+    updateCurveStatus();recalc();return;
+  }
+
+  // Build CDI curve
+  if(hasSelic){
+    const r=buildCDICurve(raw.selic.data);
+    CDI_CURVE=r.curve;CURVE_FROM=r.from;CURVE_TO=r.to;
+  }
+
+  // Build IPCA curve
+  if(hasIpcaM||hasIpcaA){
+    const r=buildIPCACurve(
+      hasIpcaM?raw.ipcaM.data:null,
+      hasIpcaA?raw.ipcaA.data:null
+    );
+    IPCA_CURVE=r.curve;
+    if(!CURVE_FROM){CURVE_FROM=r.from;CURVE_TO=r.to;}
+  }
+
+  updateCurveStatus();
+  recalc();
+}
+
+function updateCurveStatus(){
+  const strip=document.getElementById('curve-strip');
+  const note=document.getElementById('no-curve-note');
+  const dot=document.getElementById('hdr-dot');
+  const lbl=document.getElementById('hdr-label');
+
+  const hasCDI=!!CDI_CURVE;
+  const hasIPCA=!!IPCA_CURVE;
+  const hasBoth=hasCDI&&hasIPCA;
+
+  if(!hasCDI&&!hasIPCA){
+    strip.style.display='none';note.style.display='block';
+    dot.className='dot err';lbl.textContent='Sem curva — carregue os arquivos';return;
+  }
+
+  note.style.display='none';
+  strip.style.display='flex';
+
+  // Populate strip
+  if(hasCDI&&raw.selic){
+    const m=raw.selic.data;
+    // Selic at today
+    const td=today();
+    let selic=m[0].selic;
+    for(const x of m){if(x.date<=td)selic=x.selic;else break;}
+    document.getElementById('cs-selic').textContent=fmt(selic)+'%';
+    const last=m[m.length-1];
+    document.getElementById('cs-copom').textContent=
+      last.date.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})+
+      ' ('+fmt(last.selic)+'%)';
+  }
+  if(hasIPCA&&raw.ipcaM){
+    const m=raw.ipcaM.data;
+    const last=m[m.length-1];
+    const moNames=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+    document.getElementById('cs-ipca-m').textContent=moNames[last.month-1]+'/'+last.year;
+  }else{document.getElementById('cs-ipca-m').textContent='—';}
+  if(hasIPCA&&raw.ipcaA){
+    const a=raw.ipcaA.data;
+    document.getElementById('cs-ipca-a').textContent=a[a.length-1].year;
+  }else{document.getElementById('cs-ipca-a').textContent='—';}
+  if(CURVE_FROM&&CURVE_TO){
+    document.getElementById('cs-range').textContent=
+      CURVE_FROM.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})+
+      ' – '+CURVE_TO.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+  }
+
+  if(hasBoth){dot.className='dot ok';lbl.textContent='Curva carregada';}
+  else if(hasCDI){dot.className='dot warn';lbl.textContent='CDI carregado · aguardando IPCA';}
+  else{dot.className='dot warn';lbl.textContent='IPCA carregado · aguardando Selic';}
+}
+
+
+// ═══════════════════════════════════════════════════
+// CALCULATIONS
+// ═══════════════════════════════════════════════════
+
+// Walk business days applying daily curve rates
+function walkCurve(indexation, rate, matStr, cdiCurve, ipcaCurve){
+  let factor=1;
+  let bizCount=0;
+  const[wy,wm,wd]=matStr.split('-').map(Number);
+  const toDate=new Date(wy,wm-1,wd); // inclui vencimento (data fim inclusa, data início excluída)
+  const startDate=new Date(today());startDate.setDate(startDate.getDate()+1);
+  const d_spread_annual = (indexation==='cdi_plus'||indexation==='ipca_plus')
+    ? Math.pow(1+rate/100,1/252)-1 : 0;
+  const d_pre = indexation==='pre' ? Math.pow(1+rate/100,1/252)-1 : 0;
+
+  for(let d=new Date(startDate);d<=toDate;d.setDate(d.getDate()+1)){
+    const ds=fmtDate(d);
+    const d_cdi  = (cdiCurve  && cdiCurve.get(ds))  || 0;
+    const d_ipca = (ipcaCurve && ipcaCurve.get(ds))  || 0;
+    if(!isBizDay(d)) continue;
+    bizCount++;
+
+    let d_inv=0;
+    switch(indexation){
+      case 'pre':      d_inv=d_pre; break;
+      case 'cdi_pct':  d_inv=(rate/100)*d_cdi; break;
+      case 'cdi_plus': d_inv=(1+d_cdi)*(1+d_spread_annual)-1; break;
+      case 'ipca_plus':d_inv=(1+d_ipca)*(1+d_spread_annual)-1; break;
+    }
+    factor*=(1+d_inv);
+  }
+  return {factor:factor-1, bizDays:bizCount}; // gross period return
+}
+
+// Compute also the CDI and IPCA period factors (for equivalent rate back-calculation)
+function walkCurveBenchmarks(matStr, cdiCurve, ipcaCurve){
+  let fCDI=1,fIPCA=1,biz=0;
+  const[by,bm,bd]=matStr.split('-').map(Number);
+  const toDate=new Date(by,bm-1,bd); // inclui vencimento
+  const start=new Date(today());start.setDate(start.getDate()+1);
+  for(let d=new Date(start);d<=toDate;d.setDate(d.getDate()+1)){
+    const ds=fmtDate(d);
+    if(!isBizDay(d)) continue;
+    biz++;
+    const d_cdi  =(cdiCurve&&cdiCurve.get(ds))||0;
+    const d_ipca =(ipcaCurve&&ipcaCurve.get(ds))||0;
+    fCDI *=(1+d_cdi);
+    fIPCA*=(1+d_ipca);
+  }
+  return {R_cdi:fCDI-1, R_ipca:fIPCA-1, biz};
+}
+
+// Static (fallback) calculation
+function cdiDailyRate(cdi){return Math.pow(1+cdi/100,1/252)-1;}
+function grossAnnualStatic(index,rate,cdi,ipca){
+  if(index==='pre')        return rate;
+  if(index==='cdi_pct'){   const d=rate/100*cdiDailyRate(cdi);return(Math.pow(1+d,252)-1)*100;}
+  if(index==='cdi_plus')   return(1+cdi/100)*(1+rate/100)*100-100;
+  if(index==='ipca_plus')  return(1+ipca/100)*(1+rate/100)*100-100;
+}
+function toAllFormsStatic(gAnn,cdi,ipca){
+  const d_inv=Math.pow(1+gAnn/100,1/252)-1,d_cdi=cdiDailyRate(cdi);
+  return{
+    pre:gAnn,
+    cdi_pct:(d_inv/d_cdi)*100,
+    cdi_plus:((1+gAnn/100)/(1+cdi/100)-1)*100,
+    ipca_plus:((1+gAnn/100)/(1+ipca/100)-1)*100,
+  };
+}
+
+// Equivalent rates from period return using curve benchmarks
+function toAllFormsCurve(R_inv_gross, biz, R_cdi, R_ipca){
+  // Pre annual (base 252 biz days)
+  const pre=biz>0?(Math.pow(1+R_inv_gross,252/biz)-1)*100:0;
+  // %CDI: ratio of log returns (accurate for small daily rates)
+  const cdi_pct=R_cdi>0?(Math.log(1+R_inv_gross)/Math.log(1+R_cdi))*100:0;
+  // CDI+: (R_inv / R_cdi)^(252/biz) - 1
+  const cdi_plus=biz>0&&R_cdi>0?(Math.pow((1+R_inv_gross)/(1+R_cdi),252/biz)-1)*100:0;
+  // IPCA+: same with IPCA
+  const ipca_plus=biz>0&&R_ipca>0?(Math.pow((1+R_inv_gross)/(1+R_ipca),252/biz)-1)*100:0;
+  return{pre,cdi_pct,cdi_plus,ipca_plus};
+}
+
+// Main entry computation
+function computeEntry(){
+  const index=document.getElementById('index-sel').value;
+  const rate =parseFloat(document.getElementById('rate-input').value);
+  const mat  =document.getElementById('maturity').value;
+  if(!mat||isNaN(rate)) return null;
+  const days =calcDays(mat);
+  if(days<=0) return null;
+  const bdays=calcBizDays(mat);
+
+  const ir      =getIR(days);
+  const isExempt=(tipo==='LCI/LCA');
+
+  // Requer pelo menos a curva CDI carregada
+  if(!CDI_CURVE) return null;
+
+  let gAnn,gPer,nPer,nAnn,cdbForms,lciForms,R_cdi_period=0,R_ipca_period=0;
+
+  {
+    const cdiCurve = CDI_CURVE;
+    // IPCA: usa curva se disponível; senão constrói do dado anual bruto; senão 5% flat
+    const ipcaCurve = IPCA_CURVE || (()=>{
+      if(raw.ipcaA?.data) return buildIPCACurve(null, raw.ipcaA.data).curve;
+      return buildStaticIPCACurve(5.0, mat);
+    })();
+
+    const {factor}=walkCurve(index,rate,mat,cdiCurve,ipcaCurve);
+    const {R_cdi,R_ipca,biz}=walkCurveBenchmarks(mat,cdiCurve,ipcaCurve);
+    R_cdi_period=R_cdi;R_ipca_period=R_ipca;
+
+    gPer=factor;
+    gAnn=bdays>0?(Math.pow(1+gPer,252/bdays)-1)*100:0;
+    nPer=isExempt?gPer:gPer*(1-ir);
+    nAnn=bdays>0?(Math.pow(1+nPer,252/bdays)-1)*100:0;
+
+    const R_gCDB=isExempt?nPer:nPer/(1-ir);
+    cdbForms=toAllFormsCurve(R_gCDB,bdays,R_cdi,R_ipca);
+    lciForms=toAllFormsCurve(nPer,  bdays,R_cdi,R_ipca);
+  }
+
+  return{tipo,index,rate,mat,days,bdays,ir,isExempt,gAnn,gPer,nPer,nAnn,
+         cdbForms,lciForms,useCurve:true,R_cdi_period,R_ipca_period};
+}
+
+// Build tiny static curve for fallback (constant rate over horizon)
+function buildStaticCDICurve(cdi,matStr){
+  const m=new Map();
+  const toDate=new Date(matStr+'T12:00:00');
+  const d_cdi=Math.pow(1+cdi/100,1/252)-1;
+  for(let d=new Date(today());d<=toDate;d.setDate(d.getDate()+1)){
+    if(isBizDay(d)) m.set(fmtDate(d),d_cdi);
+  }
+  return m;
+}
+function buildStaticIPCACurve(ipca,matStr){
+  const m=new Map();
+  const toDate=new Date(matStr+'T12:00:00');
+  const d_ipca=Math.pow(1+ipca/100,1/252)-1;
+  for(let d=new Date(today());d<=toDate;d.setDate(d.getDate()+1)){
+    if(isBizDay(d)) m.set(fmtDate(d),d_ipca);
+  }
+  return m;
+}
+
+
+// ═══════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════
+function recalc(){
+  const e=computeEntry();
+  if(!e){
+    clearSummary();
+    document.getElementById('bench-strip').style.display='none';
+    const noCurve=!CDI_CURVE;
+    document.getElementById('equiv-grid').innerHTML=
+      `<div class="empty-state" style="grid-column:1/-1">${noCurve?'Carregue os arquivos do BACEN para habilitar os cálculos.':'Preencha os dados do ativo para ver as taxas equivalentes.'}</div>`;
+    return;
+  }
+
+  // ── Benchmark strip ──
+  {
+    // CDI effective rates for the period (always from curve)
+    const cdi_per = e.R_cdi_period;
+    const cdi_ann = e.bdays > 0 ? (Math.pow(1+cdi_per, 252/e.bdays)-1)*100 : 0;
+    // IPCA effective rates for the period
+    const ipca_per = e.R_ipca_period;
+    const ipca_ann = e.bdays > 0 ? (Math.pow(1+ipca_per, 252/e.bdays)-1)*100 : 0;
+    const tag = e.useCurve ? ' <span class="curve-tag" style="font-size:.55rem;padding:1px 5px">CURVA</span>' : '';
+    document.getElementById('bs-cdi-per').innerHTML  = fmt(cdi_per*100)+'%'+tag;
+    document.getElementById('bs-cdi-ann').innerHTML  = fmt(cdi_ann)+'% a.a.'+tag;
+    document.getElementById('bs-ipca-per').innerHTML = fmt(ipca_per*100)+'%'+tag;
+    document.getElementById('bs-ipca-ann').innerHTML = fmt(ipca_ann)+'% a.a.'+tag;
+    document.getElementById('bench-strip').style.display='flex';
+  }
+  document.querySelectorAll('[id^="ir-chip-"]').forEach(el=>el.classList.remove('active'));
+  document.getElementById(e.days<=180?'ir-chip-1':e.days<=360?'ir-chip-2':e.days<=720?'ir-chip-3':'ir-chip-4')
+    .classList.add('active');
+
+  const curveTag=e.useCurve?'<span class="curve-tag">CURVA</span>':'';
+  document.getElementById('s-gross').innerHTML =fmt(e.gAnn)+'% a.a.'+curveTag;
+  document.getElementById('s-gross-p').textContent=fmt(e.gPer*100)+'% no período';
+  document.getElementById('s-ir').textContent   =e.isExempt?'Isento':irLabel(e.days);
+  document.getElementById('s-days').textContent =e.days+' corridos · '+e.bdays+' úteis';
+  document.getElementById('s-net').innerHTML    =fmt(e.nAnn)+'% a.a.'+curveTag;
+  document.getElementById('s-net-p').textContent=fmt(e.nPer*100)+'% no período';
+  const md=new Date(e.mat+'T12:00:00');
+  document.getElementById('s-mat').textContent  =md.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
+  document.getElementById('s-mat-d').textContent=e.days+' corridos · '+e.bdays+' úteis';
+
+  renderEquivCols(e);
+}
+function clearSummary(){
+  ['s-gross','s-gross-p','s-ir','s-days','s-net','s-net-p','s-mat','s-mat-d']
+    .forEach(id=>{ const el=document.getElementById(id); el.textContent='—'; });
+}
+
+const IDX={
+  pre:      {label:'Pré-fixado', desc:'Taxa nominal ao ano',            fmt:v=>fmt(v)+'% a.a.'},
+  cdi_pct:  {label:'% do CDI',   desc:'Percentual sobre o CDI',         fmt:v=>fmt(v)+'% do CDI'},
+  cdi_plus: {label:'CDI +',      desc:'Spread acima do CDI (composição)',fmt:v=>'CDI + '+fmt(v)+'%'},
+  ipca_plus:{label:'IPCA +',     desc:'Spread acima do IPCA',           fmt:v=>'IPCA + '+fmt(v)+'%'},
+};
+const ORDER=['pre','cdi_pct','cdi_plus','ipca_plus'];
+
+function buildRows(forms,inputIndex,isLciCol){
+  return ORDER.map(k=>{
+    const m=IDX[k],isInput=(k===inputIndex);
+    const tag=isInput?(isLciCol?'<span class="tag-input-lci">INPUT</span>':'<span class="tag-input">INPUT</span>'):'';
+    const cls=isInput?(isLciCol?'equiv-row is-input-lci':'equiv-row is-input'):'equiv-row';
+    const clr=isInput?(isLciCol?'color:var(--green)':'color:var(--accent)'):'color:var(--text)';
+    return`<div class="${cls}">
+      <div class="er-left"><div class="er-index">${m.label}${tag}</div><div class="er-desc">${m.desc}</div></div>
+      <div class="er-rate" style="${clr}">${m.fmt(forms[k])}</div></div>`;
+  }).join('');
+}
+function renderEquivCols(e){
+  document.getElementById('equiv-grid').innerHTML=`
+    <div class="equiv-col">
+      <div class="equiv-col-header">
+        <span class="col-badge badge-cdb">CDB</span>
+        <span class="col-tag">${e.isExempt?'Gross-up do '+e.tipo:irLabel(e.days)+' sobre ganhos'}</span>
+      </div>${buildRows(e.cdbForms,e.index,false)}</div>
+    <div class="equiv-col">
+      <div class="equiv-col-header">
+        <span class="col-badge badge-lci">LCI / LCA</span>
+        <span class="col-tag exempt">Isento de IR</span>
+      </div>${buildRows(e.lciForms,e.index,true)}</div>`;
+}
+
+function confirmEntry(){
+  const e=computeEntry();
+  if(!e){alert('Preencha todos os campos antes de adicionar.');return;}
+  const bank=document.getElementById('bank-input').value.trim()||'—';
+  entryId++;
+  saved.push({id:entryId,bank,...e});
+  renderSavedTable();
+  const btn=document.querySelector('.confirm-btn');
+  btn.textContent='✓ Adicionado';btn.style.background='var(--green)';
+  setTimeout(()=>{btn.textContent='＋ Adicionar';btn.style.background='';},1200);
+}
+function removeEntry(id){saved=saved.filter(e=>e.id!==id);renderSavedTable();}
+
+function renderSavedTable(){
+  const section=document.getElementById('saved-section');
+  document.getElementById('saved-count').textContent=saved.length;
+  if(saved.length===0){section.style.display='none';return;}
+  section.style.display='block';
+  const sorted=[...saved].sort((a,b)=>b.nAnn-a.nAnn);
+  document.getElementById('saved-body').innerHTML=sorted.map((e,i)=>{
+    const rank=i+1,rankCls=rank===1?'r1':rank===2?'r2':'rn',rowCls=rank===1?'best-row':'';
+    const md=new Date(e.mat+'T12:00:00');
+    const matStr=md.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+    const badge=e.tipo==='CDB'
+      ?'<span class="col-badge badge-cdb" style="font-size:.67rem">CDB</span>'
+      :'<span class="col-badge badge-lci" style="font-size:.67rem">LCI/LCA</span>';
+    const indexStr={
+      pre:fmt(e.rate)+'% a.a.',cdi_pct:fmt(e.rate)+'% CDI',
+      cdi_plus:'CDI+'+fmt(e.rate)+'%',ipca_plus:'IPCA+'+fmt(e.rate)+'%',
+    }[e.index];
+    const irTd=e.isExempt?'<td class="td-exempt">Isento</td>':`<td class="td-muted">${irLabel(e.days)}</td>`;
+    const f=e.isExempt?e.lciForms:e.cdbForms;
+    const curveIcon=e.useCurve?' <span class="curve-tag">~</span>':'';
+    return`<tr class="${rowCls}">
+      <td class="rank-cell"><span class="rank ${rankCls}">${rank}</span></td>
+      <td class="td-bank">${e.bank}</td><td>${badge}</td>
+      <td class="td-muted">${indexStr}</td>
+      <td class="td-muted">${matStr}</td>
+      <td class="td-muted" title="${e.days} corridos">${e.days}dc · ${e.bdays}du</td>
+      ${irTd}
+      <td class="td-gross">${fmt(e.gAnn)}%${curveIcon}</td>
+      <td class="td-net">${fmt(e.nAnn)}%${curveIcon}</td>
+      <td class="td-muted">${fmt(f.pre)}% a.a.</td>
+      <td class="td-muted">${fmt(f.cdi_pct)}% CDI</td>
+      <td class="td-muted">CDI+${fmt(f.cdi_plus)}%</td>
+      <td class="td-muted">IPCA+${fmt(f.ipca_plus)}%</td>
+      <td><button class="del-btn" onclick="removeEntry(${e.id})" title="Remover">✕</button></td></tr>`;
+  }).join('');
+}
+
+function setTipo(t){
+  tipo=t;
+  document.getElementById('btn-cdb').className='tipo-btn'+(t==='CDB'?' active-cdb':'');
+  document.getElementById('btn-lci').className='tipo-btn'+(t==='LCI/LCA'?' active-lci':'');
+  recalc();
+}
+function onIndexChange(){
+  const v=document.getElementById('index-sel').value;
+  document.getElementById('rate-prefix').textContent={
+    pre:'% a.a.',cdi_pct:'% CDI',cdi_plus:'spread %',ipca_plus:'spread %'
+  }[v]||'';
+  document.getElementById('rate-input').value={
+    pre:'14.50',cdi_pct:'110',cdi_plus:'0.50',ipca_plus:'6.50'
+  }[v];
+  recalc();
+}
+
+
+// ═══════════════════════════════════════════════════
+// FILE UPLOAD HANDLERS
+// ═══════════════════════════════════════════════════
+async function handleFile(type, input){
+  const file=input.files[0];
+  if(!file) return;
+
+  const MAP={
+    selic: {card:'uc-selic',  status:'st-selic',  parser:parseSELIC,     rawKey:'selic'},
+    ipca_m:{card:'uc-ipca-m', status:'st-ipca-m', parser:parseIPCAMensal,rawKey:'ipcaM'},
+    ipca_a:{card:'uc-ipca-a', status:'st-ipca-a', parser:parseIPCAAnual, rawKey:'ipcaA'},
+  };
+  const {card:cardId,status:statusId,parser,rawKey}=MAP[type];
+  const cardEl=document.getElementById(cardId);
+  const stEl  =document.getElementById(statusId);
+
+  stEl.className='uc-status idle';
+  stEl.textContent='Lendo arquivo…';
+
+  let rows;
+  try{
+    rows=await fileToRows(file);
+  }catch(err){
+    cardEl.className='upload-card error';
+    stEl.className='uc-status err';
+    stEl.textContent='✗ Erro ao ler arquivo: '+err.message;
+    return;
+  }
+
+  if(!rows||rows.length===0){
+    cardEl.className='upload-card error';
+    stEl.className='uc-status err';
+    stEl.textContent='✗ Arquivo vazio ou formato não reconhecido.';
+    return;
+  }
+
+  // Auto-detect type if user uploaded to wrong slot
+  const detected=detectFileType(rows);
+  let effectiveType=type;
+  if(detected&&detected!==type){
+    // Silently use detected type but keep in the assigned slot
+    console.warn(`Arquivo detectado como "${detected}", sendo tratado como "${type}"`);
+  }
+
+  const result=parser(rows);
+  raw[rawKey]=result.error?null:result;
+
+  if(result.error){
+    cardEl.className='upload-card error';
+    stEl.className='uc-status err';
+    stEl.textContent='✗ '+result.error;
+  } else {
+    cardEl.className='upload-card loaded';
+    stEl.className='uc-status ok';
+    const n=result.data?result.data.length:0;
+    // Show collection date used
+    let extra='';
+    if(type==='selic'&&result.data?.length>0){
+      const last=result.data[result.data.length-1];
+      const cs=result.currentSelic!=null?result.currentSelic:result.data[0].selic;
+      extra=` · Selic atual ${fmt(cs)}% · projeções até ${last.date.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}`;
+    }
+    stEl.textContent=`✓ ${n} registros${extra}`;
+  }
+  tryBuildCurves();
+}
+
+
+
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+(function(){
+  const d=new Date();d.setFullYear(d.getFullYear()+1);
+  document.getElementById('maturity').value=d.toISOString().split('T')[0];
+  updateCurveStatus();
+  recalc();
+})();
+</script>
+</body>
+</html>
